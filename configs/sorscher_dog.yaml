@@ -1,0 +1,35 @@
+# The DoG-target test in the Sorscher et al. path-integration code (rules: docs/project_trajectory/ entry
+# rules-sorscher-dog-target). Defaults are those of ganguli-lab/grid-pattern-formation main.py at 401dd6b,
+# except n_train_steps (the code's 100 epochs x 1,000 steps = 100,000; run on to 200,000 to see late changes).
+# The launcher passes only the swept values: the condition name and the seed.
+defaults:
+  Ng: 4096               # recurrent units
+  Np: 512                # place cells (outputs)
+  place_cell_rf: 0.12    # m, centre width sigma
+  surround_scale: 2      # DoG: surround variance / centre variance
+  DoG: true              # difference-of-Gaussians target (false: plain softmax Gaussian)
+  box: 2.2               # m, square box
+  batch_size: 200        # trajectories per batch
+  sequence_length: 20    # steps per trajectory
+  learning_rate: 1.0e-4  # Adam
+  weight_decay: 1.0e-4   # L2 on the recurrent weights, added to the loss
+  sigma_rec: 0.0         # std of noise added to each unit's net input during training (paper default: 0.05)
+  n_train_steps: 200000
+  code_default_steps: 100000  # the code's own length; the primary read point
+  # read points: training steps at which the weights are saved and later read
+  read_steps: [0, 1000, 2000, 5000, 10000, 20000, 30000, 40000, 50000, 60000, 70000, 80000, 90000, 100000,
+               110000, 120000, 130000, 140000, 150000, 160000, 170000, 180000, 190000, 200000]
+  log_every: 1000        # steps per logged mean loss and decoding error
+conditions:              # each overrides the defaults above
+  A: {}                  # DoG target, 512 place cells: the published setting
+  B: {DoG: false}        # plain Gaussian target, 512 place cells
+  C64: {Np: 64}          # DoG target, 64 place cells
+  C128: {Np: 128}        # DoG target, 128 place cells
+  D: {sigma_rec: 0.05}   # condition A with the paper's recurrent training noise
+seeds: [1, 2, 3]
+read:
+  eval_seed: 20261129    # trajectories for the M04 count and decoding error at every read point
+  removal_seed: 20261130 # different trajectories for the removal check
+  eval_trials: 1000
+  factors: [0.025, 0.05, 0.10]
+  removal_draws: 20      # random sets of as many units as the inactive set
