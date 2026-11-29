@@ -15,12 +15,13 @@
 #SBATCH --array=0-4
 #SBATCH --output=/home/pt1290/trainRNNbrain_logs/%x.%A_%a.out
 #SBATCH --error=/home/pt1290/trainRNNbrain_logs/%x.%A_%a.err
-set -euo pipefail
+set -eo pipefail
 CONDS=(A B C64 C128 D)
 C=${CONDS[$SLURM_ARRAY_TASK_ID]}
 module load anaconda3/2024.10
 source "$(conda info --base)/etc/profile.d/conda.sh"
-conda activate torch-env
+conda activate torch-env  # its activate.d scripts read unset variables, so set -u comes after
+set -u
 cd "$REPO"
 echo "commit $(git rev-parse --short HEAD) condition $C host $(hostname) $(nvidia-smi --query-gpu=name --format=csv,noheader)"
 for S in 1 2 3; do
