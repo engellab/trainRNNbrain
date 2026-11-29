@@ -41,7 +41,7 @@ MZ1=$DATA/trained_RNNs_rl_maze_entsp_N1000/Maze_interventions     # ent0.1: thei
 for p in "$SAVE_TO/$FFR/EqType=h_N=4000_arm=ent0.1" "$SAVE_TO/$CDR/EqType=h_N=4000_arm=ent0.1" "$READS"; do
   [ ! -e "$p" ] || { echo "FATAL: $p exists" >&2; exit 1; }
 done
-for f in "$CTRL/N=1000_act=relu/s1" "$CTRL/N=1000_act=relu_cont/s3" "$RECORDED/remedies_catalogue.json" "$ORACLE"; do
+for f in "$CTRL/N=1000_act=relu/s1" "$CTRL/N=1000_act=relu_cont/s3" "$RECORDED/remedy_reads_31oct/remedies_catalogue.json" "$ORACLE"; do
   [ -e "$f" ] || { echo "FATAL: $f is missing" >&2; exit 1; }
 done
 # the 25 Nov cell reads, so that the verdict and the figures cover every size (ff1000 at 75,000 is replaced by ff1000l)
