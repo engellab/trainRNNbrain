@@ -120,7 +120,7 @@ def read_network(run_dir, cache, ref_cfg, logs):
                loss_end=float(np.asarray(r["it_loss"])[-1]), trace_it=[float(x) for x in r["it_act"]],
                trace_active=[int(x) for x in r["active"]], stats=unit_stats(run_dir), chain=chain, nonfinite=nonfinite(chain))
     if ref_cfg is not None:
-        sk = [skipped(d, logs, "Ent*") for d in chain]
+        sk = [skipped(d, logs, "Ent*", by_tag=True) for d in chain]
         rec["skipped"] = None if None in sk else int(sum(sk))
         rec["config_differs"] = []
         for d in chain:
