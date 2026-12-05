@@ -168,19 +168,24 @@ def revived(its, masks, probe):
     return int((ever_off & masks[j]).sum())
 
 
-def skipped(run_dir, logs, job="EntSP"):
-    """Skipped updates of one run from its Slurm log, or None when no log names its seed.
+def skipped(run_dir, logs, job="EntSP", by_tag=False):
+    """Skipped updates of one run from its Slurm log, or None when no log names its seed (and, with by_tag, its tag).
+
+    With by_tag the log must also print the run's experiment tag (<root without the task prefix>/<cell>): continuations
+    of one parent in several cells (entropy-prune-combo) share a seed, so the seed alone can match another cell's log.
 
     Args:
-        run_dir: run folder (its name holds seed=<seed>); logs: folder of *.out files; job: str, the job name
-            the logs start with.
+        run_dir: run folder (its name holds seed=<seed>), inside <root>/<cell>/; logs: folder of *.out files; job: str,
+            the job name the logs start with; by_tag: bool, also require the experiment tag.
     Returns:
         int (0 when the log prints no `gradient spikes` line) or None.
     """
     seed = re.search(r"seed=(\d+)", os.path.basename(run_dir)).group(1)
+    cell_dir = os.path.dirname(os.path.normpath(run_dir))
+    tag = f"{os.path.basename(os.path.dirname(cell_dir)).split('_', 1)[1]}/{os.path.basename(cell_dir)}"
     for f in glob.glob(os.path.join(logs, f"{job}.*.out")):
         txt = open(f, errors="replace").read()
-        if f"'seed': {seed}," in txt:
+        if f"'seed': {seed}," in txt and (not by_tag or f"'experiment_tag': '{tag}'" in txt):
             m = re.search(r"gradient spikes: (\d+) updates skipped", txt)
             return int(m.group(1)) if m else 0
     return None

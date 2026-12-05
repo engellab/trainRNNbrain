@@ -3,7 +3,9 @@
 
 RULES. docs/project_trajectory/2026-11-25_1241_rules-entropy-setpoint-sizes.md, committed before any run. The size test
 (S) and the M09 criterion at a size (M) are defined there; names below follow it. The rate-penalty size test (B) is added
-by docs/project_trajectory/2026-11-25_1259_rules-entropy-sizes-rate-penalty-test.md.
+by docs/project_trajectory/2026-11-25_1259_rules-entropy-sizes-rate-penalty-test.md. N = 4,000 (cells ff4000, cddm4000), 3BFF
+N = 1,000 at 175,000 iterations (ff1000l) and Maze N = 1,000 are added by
+docs/project_trajectory/2026-11-29_0843_rules-entropy-setpoint-n4000.md.
 
 MODE `read` (Della CPU node). One cell (--cell, a key of CELLS, e.g. ff500) with its controls: per network the floor
 crossing (read_remedies.read_one: active units at 1.05x, 1.10x and 1.20x, held-out R^2 at the crossing), the 75,000
@@ -11,8 +13,9 @@ read (fig_paper_F2_fails.read_fixed), the end of the budget (last probe, R^2 of 
 participation trace, |H_i - 0.75| on the final weights, skipped updates summed over the segments, and the config
 differences of every segment from the first control's. Writes OUT_DIR/<cell>.json (R^2 cache beside it).
 
-MODE `maze` (Mac). Maze N = 500: the arm (--arm, the copied Maze_interventions folder) and the controls (--suite, the
-Mac's Maze_suite) by claim_gaps_read.maze_read, cut at update 4,000. Writes OUT_DIR/maze500.json.
+MODE `maze`. Maze N = 500 or 1,000 (--n): the arm (--arm, a Maze_interventions folder whose chains start in cell ent0.1)
+and the controls (--suite, a copy of the Mac's Maze_suite) by claim_gaps_read.maze_read, cut at update 4,000. Writes
+OUT_DIR/maze<N>.json.
 
 MODE `verdict` (Mac). Checks the controls against their recorded values (--recorded, the main checkout's data folder)
 and the number of networks; prints S, M and question 2 per cell, and prune-and-duplicate beside them; draws the
@@ -20,7 +23,7 @@ figures at --fig (PDF and PNG).
 
 Usage:
   python entropy_sizes_read.py read OUT_DIR --cell ff500 [--logs DIR]      (repository root on PYTHONPATH)
-  python entropy_sizes_read.py maze OUT_DIR --arm DIR --suite DIR
+  python entropy_sizes_read.py maze OUT_DIR --arm DIR --suite DIR [--n 1000]
   python entropy_sizes_read.py verdict OUT_DIR --recorded DIR --fig PATH_STEM
 """
 
@@ -60,13 +63,20 @@ for _n, _ctrl, _k in ((500, f"{REV}/EqType=h_k=3_N=500_pen=none_arm=none", 6),
     CELLS[f"ff{_n}"] = dict(task="3BFF", N=_n, ctrl=_ctrl, n_ctrl=_k, judged=_n != 1000,
                             end=75000 if _n == 1000 else 200000,
                             arm=f"{FF if _n == 1000 else FF + '_c200000'}/EqType=h_N={_n}_arm=ent0.1")
+CELLS["ff4000"] = dict(task="3BFF", N=4000, ctrl=f"{GRID}/EqType=h_N=4000_arm=control", n_ctrl=3, judged=True, end=200000,
+                       arm=f"{FF}_c200000/EqType=h_N=4000_arm=ent0.1")
+# the N = 1,000 networks continued to 175,000 iterations by entropy-prune-combo (cell E), judged at N = 1,000
+CELLS["ff1000l"] = dict(CELLS["ff1000"], judged=True, end=175000,
+                        arm="NBitFlipFlop_entropy_prune_c/EqType=h_N=1000_arm=ent0.1")
 for _n in (500, 1000, 2000, 4000):
     CELLS[f"cddm{_n}"] = dict(task="CDDM", N=_n, ctrl=f"CDDM_paper_grid/EqType=h_N={_n}_arm=control", n_ctrl=3,
                               judged=_n != 1000, end=75000 if _n == 1000 else 100000,
                               arm=f"{CD + '_c100000' if _n == 4000 else CD}/EqType=h_N={_n}_arm=ent0.1")
-# Maze N = 500 (entry 2026-11-20_1600, gap A): learned point and update 4,000, success at 4,000
-MAZE_CTRL_RECORDED = [(281, 226, 1.000), (259, 226, 0.992), (279, 240, 1.000)]
-MAZE_DUP_RECORDED = [(416, 440, 1.000), (401, 406, 1.000), (409, 436, 1.000)]
+# Maze (entry 2026-11-20_1600, gap A), per N: active units at the learned point and at update 4,000, success at 4,000
+MAZE_CTRL_RECORDED = {500: [(281, 226, 1.000), (259, 226, 0.992), (279, 240, 1.000)],
+                      1000: [(451, 360, 1.000), (517, 404, 1.000), (428, 317, 1.000)]}
+MAZE_DUP_RECORDED = {500: [(416, 440, 1.000), (401, 406, 1.000), (409, 436, 1.000)],
+                     1000: [(699, 750, 1.000), (683, 800, 1.000), (648, 765, 1.000)]}
 POINTS = (("active", "r2", "crossing 1.05x"), ("active_d10", None, "crossing 1.10x"),
           ("active_d20", None, "crossing 1.20x"), ("active_75k", "r2_75k", "75,000"))
 # (B) bars, and noisy synapses' fold change at the crossing (Maze: learned point), from Supplementary Table 4 and gaps B, C
@@ -110,7 +120,7 @@ def read_network(run_dir, cache, ref_cfg, logs):
                loss_end=float(np.asarray(r["it_loss"])[-1]), trace_it=[float(x) for x in r["it_act"]],
                trace_active=[int(x) for x in r["active"]], stats=unit_stats(run_dir), chain=chain, nonfinite=nonfinite(chain))
     if ref_cfg is not None:
-        sk = [skipped(d, logs, "Ent*") for d in chain]
+        sk = [skipped(d, logs, "Ent*", by_tag=True) for d in chain]
         rec["skipped"] = None if None in sk else int(sum(sk))
         rec["config_differs"] = []
         for d in chain:
@@ -151,25 +161,30 @@ def do_read(out_dir, cell, logs):
         json.dump(out, open(os.path.join(out_dir, f"{cell}.json"), "w"), indent=1)
 
 
-def do_maze(out_dir, arm_dir, suite):
-    """Mode `maze`: Maze N = 500, the arm and the controls at the learned point and at update 4,000.
+def do_maze(out_dir, arm_dir, suite, n=500):
+    """Mode `maze`: Maze N = n, the arm and the controls at the learned point and at update 4,000.
 
     Args:
-        out_dir: str; arm_dir: the copied Maze_interventions folder; suite: the Mac's Maze_suite folder.
+        out_dir: str; arm_dir: a Maze_interventions folder (chains starting in cell ent0.1); suite: a copy of the Mac's
+        Maze_suite folder; n: int, 500 or 1000.
     Returns:
-        None; writes OUT_DIR/maze500.json.
+        None; writes OUT_DIR/maze<n>.json.
     """
     os.makedirs(out_dir, exist_ok=True)
-    ctrl, arm = maze_cells(suite)["N=500_act=relu"], maze_cells(arm_dir)["ent0.1"]
-    out = dict(control_runs=[ctrl[k] for k in (1, 2, 3)], ent_runs=[arm[k] for k in sorted(arm)])
-    pen = {int(r["seed"]): maze_point(r, 4000)["penalty"].get("entropy_setpoint") for r in maze_load_runs(arm_dir)}
+    ctrl, cells = maze_cells(suite)[f"N={n}_act=relu"], maze_cells(arm_dir)
+    arm = cells["ent0.1"]
+    out = dict(N=n, control_runs=[ctrl[k] for k in (1, 2, 3)], ent_runs=[arm[k] for k in sorted(arm)])
+    if "control" in cells:                       # matched controls in the same tree (Maze N = 1,000): description only
+        out["matched_runs"] = [cells["control"][k] for k in sorted(cells["control"])]
+    pen = {int(r["seed"]): maze_point(r, 4000)["penalty"].get("entropy_setpoint") for r in maze_load_runs(arm_dir)
+           if os.path.basename(os.path.dirname(r["chain"][0])) == "ent0.1"}
     for x in out["ent_runs"]:
         x["penalty"] = pen[x["seed"]]
-    for g in ("control_runs", "ent_runs"):
-        for x in out[g]:
+    for g in ("control_runs", "ent_runs", "matched_runs"):
+        for x in out.get(g, []):
             print(g, x["N"], x["seed"], x["last_update"], x["learned_update"], x["r1"], x["r2"], x["success_end"],
                   x["skipped_sum"], x["restored_sum"], x.get("penalty"))
-    json.dump(out, open(os.path.join(out_dir, "maze500.json"), "w"), indent=1, default=str)
+    json.dump(out, open(os.path.join(out_dir, f"maze{n}.json"), "w"), indent=1, default=str)
 
 
 def recorded(data_dir):
@@ -377,20 +392,20 @@ def judge(c, rec):
 
 
 def judge_maze(m):
-    """Print and return the verdicts of Maze N = 500.
+    """Print and return the verdicts of one Maze size.
 
     Args:
-        m: maze500.json's dict.
+        m: maze<N>.json's dict (files without the key N are N = 500).
     Returns:
-        dict: S, M, dup_M, points.
+        dict: S, M, dup_M, points, B.
     """
-    ctrl, arm = m["control_runs"], m["ent_runs"]
-    print("\n=== Maze, N = 500")
+    ctrl, arm, n = m["control_runs"], m["ent_runs"], m.get("N", 500)
+    print(f"\n=== Maze, N = {n:,}")
     if len(arm) != 3 or any(not x["complete"] for x in arm):
-        raise SystemExit("INCOMPLETE maze500")
+        raise SystemExit(f"INCOMPLETE maze{n}")
     got = sorted((x["r1"], x["r2"], round(x["success_end"], 3)) for x in ctrl)
-    if got != sorted(MAZE_CTRL_RECORDED):
-        raise SystemExit(f"GATE FAILS maze500: {got}, recorded {MAZE_CTRL_RECORDED}")
+    if got != sorted(MAZE_CTRL_RECORDED[n]):
+        raise SystemExit(f"GATE FAILS maze{n}: {got}, recorded {MAZE_CTRL_RECORDED[n]}")
     print("  gate passes: controls' counts and success exact")
     pts = {}
     for k, lab in (("r1", "learned point"), ("r2", "update 4,000")):
@@ -400,17 +415,20 @@ def judge_maze(m):
         print(f"  {lab}: {a} against {b}; fold {pts[lab]['fold']:.2f}; count condition {ok}")
     ma = criterion([x["r2"] for x in arm], [x["success_end"] for x in arm], [x["r2"] for x in ctrl],
                    [x["success_end"] for x in ctrl], MAZE_TOL, MAZE_FLOOR)
-    md = criterion([x[1] for x in MAZE_DUP_RECORDED], [x[2] for x in MAZE_DUP_RECORDED], [x["r2"] for x in ctrl],
+    md = criterion([x[1] for x in MAZE_DUP_RECORDED[n]], [x[2] for x in MAZE_DUP_RECORDED[n]], [x["r2"] for x in ctrl],
                    [x["success_end"] for x in ctrl], MAZE_TOL, MAZE_FLOOR)
     S = pts["learned point"]["count_ok"] and pts["update 4,000"]["count_ok"]
     ok = [x for x in arm if x["r1"] is not None and x["flagged_share"] < B_SKIP]
-    B = b_outcome("Maze", 500, len(ok), pts["learned point"]["fold"],
+    B = b_outcome("Maze", n, len(ok), pts["learned point"]["fold"],
                   float(np.mean([x["success_end"] for x in arm]) - np.mean([x["success_end"] for x in ctrl])), MAZE_TOL)
     print(f"  B: {B['n_stable']} of 3 stable (flagged shares {[round(x['flagged_share'], 4) for x in arm]}), fold "
           f"{B['fold']:.2f}, dsuccess {B['dperf']:+.3f}: {B['text']}")
     for x in arm:
         print(f"    s{x['seed']}: learned {x['learned_update']}, {x['r1']} and {x['r2']} active, success {x['success_end']}, "
               f"skipped {x['skipped_sum']:g}, restored {x['restored_sum']:g}, term {x['penalty']}")
+    for x in m.get("matched_runs", []):
+        print(f"    matched control s{x['seed']} (description): learned {x['learned_update']}, {x['r1']} and {x['r2']} active, "
+              f"success {x['success_end']}")
     print(f"  S: {'PASSES' if S else 'FAILS'}\n  M at update 4,000: {ma['text']}; fold {ma['fold']:.2f}, dsuccess "
           f"{ma['dperf']:+.3f} | prune-and-duplicate: {md['text']}; fold {md['fold']:.2f}, dsuccess {md['dperf']:+.3f}")
     return dict(S=S, M=ma, dup_M=md, points=pts, B=B)
@@ -424,7 +442,7 @@ def draw_traces(cells, stem):
     Returns:
         None; writes <stem>_traces.pdf and .png.
     """
-    names = [k for k in ("ff500", "ff2000", "cddm500", "cddm2000", "cddm4000") if k in cells]
+    names = [k for k in ("ff500", "ff1000l", "ff2000", "ff4000", "cddm500", "cddm2000", "cddm4000") if k in cells]
     rows = [[k for k in names if k.startswith(p)] for p in ("ff", "cddm")]
     fig, axes = plt.subplots(2, max(map(len, rows)), figsize=(4.1 * max(map(len, rows)), 6.4), squeeze=False, constrained_layout=True)
     for i, row in enumerate(rows):
@@ -456,7 +474,7 @@ def draw_folds(cells, maze, rec, stem):
     """Fold change in active units against N, entropy set point and prune-and-duplicate, at both read points.
 
     Args:
-        cells: dict cell -> reads (with judge's r2_75k); maze: maze500 dict or None; rec: recorded(); stem: path stem.
+        cells: dict cell -> reads (with judge's r2_75k); maze: dict N -> maze dict (unused); rec: recorded(); stem: path stem.
     Returns:
         None; writes <stem>_folds.pdf and .png.
     """
@@ -484,7 +502,7 @@ def draw_folds(cells, maze, rec, stem):
                 ax.plot(*zip(*sorted(mean[g])), color=COL[g], lw=1.8, label=lab)
         ax.axhline(1, color="0.6", lw=0.8)
         ax.set_xscale("log")
-        ax.set_xticks([500, 1000, 2000], ["500", "1,000", "2,000"])
+        ax.set_xticks([500, 1000, 2000, 4000], ["500", "1,000", "2,000", "4,000"])
         ax.minorticks_off()
         ax.set_title(title, fontsize=10)
         ax.set_xlabel("network size N")
@@ -501,7 +519,7 @@ def do_verdict(out_dir, data_dir, stem):
     """Mode `verdict`: every cell found in OUT_DIR, then the statements per task and the figures.
 
     Args:
-        out_dir: str, folder of <cell>.json and maze500.json; data_dir: the recorded reads; stem: figure stem or None.
+        out_dir: str, folder of <cell>.json and maze<N>.json; data_dir: the recorded reads; stem: figure stem or None.
     Returns:
         None.
     """
@@ -514,11 +532,11 @@ def do_verdict(out_dir, data_dir, stem):
         except SystemExit as e:                  # an incomplete cell or a failed gate gives no verdict, and says so
             print(f"  NO VERDICT: {e}")
     cells = {k: c for k, c in cells.items() if k in V}
-    mp = os.path.join(out_dir, "maze500.json")
-    maze = json.load(open(mp)) if os.path.exists(mp) else None
-    if maze:
+    maze = {n: json.load(open(os.path.join(out_dir, f"maze{n}.json"))) for n in (500, 1000)
+            if os.path.exists(os.path.join(out_dir, f"maze{n}.json"))}
+    for n, m in maze.items():
         try:
-            V["maze500"] = judge_maze(maze)
+            V[f"maze{n}"] = judge_maze(m)
         except SystemExit as e:
             print(f"  NO VERDICT: {e}")
     print("\n=== statements")
@@ -543,11 +561,12 @@ def main():
     ap.add_argument("--suite")
     ap.add_argument("--recorded")
     ap.add_argument("--fig")
+    ap.add_argument("--n", type=int, default=500, choices=(500, 1000))
     a = ap.parse_args()
     if a.mode == "read":
         do_read(a.out_dir, a.cell, a.logs)
     elif a.mode == "maze":
-        do_maze(a.out_dir, a.arm, a.suite)
+        do_maze(a.out_dir, a.arm, a.suite, a.n)
     else:
         do_verdict(a.out_dir, a.recorded, a.fig)
 
